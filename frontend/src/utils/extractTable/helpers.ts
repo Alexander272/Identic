@@ -5,18 +5,16 @@ import type { ParsedItem } from './types'
 // ================= Утилиты =================
 export function normalizeText(str: string | null | undefined): string {
 	return (str || '')
-		.replace(/\u00A0/g, ' ') // &nbsp; → пробел
-		.replace(/[\u200B-\u200D\uFEFF]/g, '') // невидимые символы
+		.replace(/\u00A0/g, ' ')
+		.replace(/[\u200B-\u200D\uFEFF]/g, '')
 		.replace(/\s+/g, ' ')
 		.trim()
 }
 
 export function parseQuantity(text: string | null | undefined): number | null {
 	if (!text) return null
-	// Ищем первое число, игнорируя разделители и пробелы
 	const match = text.match(/(\d[\d\s.,]*)/)
 	if (!match) return null
-
 	const value = parseDecimal(match[1])
 	return value === null || value <= 0 ? null : value
 }
@@ -52,25 +50,22 @@ export function extractFromGrid<T extends HTMLElement>(
 	nameIndex: number,
 	qtyIndex: number,
 	minValid: number,
-	expectedColumns = 0,
 ): ParsedItem[] {
 	const result: ParsedItem[] = []
 
 	for (let i = startIndex + 1; i < rows.length; i++) {
 		const cells = Array.from(rows[i].children)
-		// защита от съезда колонок: строка с другим числом ячеек читается по позиции некорректно
-		if (expectedColumns && cells.length !== expectedColumns) continue
 
-		const getCellText = (idx: number) => normalizeText(cells[idx]?.textContent) || null
+		const nameRaw = nameIndex >= 0 && nameIndex < cells.length ? normalizeText(cells[nameIndex]?.textContent) : ''
 
-		const nameRaw = getCellText(nameIndex)
-		const qtyRaw = getCellText(qtyIndex)
+		const qtyRaw = qtyIndex >= 0 && qtyIndex < cells.length ? normalizeText(cells[qtyIndex]?.textContent) : ''
 
-		const name = nameRaw?.replace(/\s+/g, ' ')
-		const quantity = parseQuantity(qtyRaw)
-		console.log(nameRaw, name, '|', qtyRaw, quantity)
+		const quantity = qtyRaw ? parseQuantity(qtyRaw) : null
+		const name = nameRaw
 
-		if (name && name.length >= 2 && quantity) {
+		// ИСПРАВЛЕНО: Добавляем строку ТОЛЬКО если есть хотя бы одно значение
+		// Полностью пустые строки игнорируются
+		if (name || quantity !== null) {
 			result.push({ name, quantity })
 		}
 	}
@@ -108,17 +103,17 @@ export const DEFAULT_QTY_PATTERN = /кол|qty|кол-во|quantity|шт|pcs|amo
 
 /** Собирает текстовые блоки из DOM */
 export function extractRawLines(doc: Document): string[] {
-	const elements = doc.querySelectorAll('div, tr, li, p')
+	const elements = doc.querySelectorAll('tr, li, p, div')
 	const lines: string[] = []
 
 	for (const el of elements) {
-		const hasNested = el.querySelector('div, tr, li, p')
-		if (hasNested) continue // Пропускаем элементы с вложенными
+		const hasNested = el.querySelector('tr, li, p, div')
+		if (hasNested) continue
 
 		const text = normalizeText(getSmartText(el))
-		console.log('normalizeText', text)
 
-		if (text.length > 5) {
+		// Убрали фильтр по длине, теперь "6,00" проходит
+		if (text.length > 0) {
 			lines.push(text)
 		}
 	}
@@ -127,14 +122,16 @@ export function extractRawLines(doc: Document): string[] {
 
 function getSmartText(el: Element): string {
 	if (el.tagName === 'TR') {
-		// Склеиваем ячейки таблицы через пробел, чтобы <td> не слипались
+		// Склеиваем через табуляцию или спец-символ, чтобы parseLine мог их разделить
+		// Но так как у нас нет надежного способа понять границы колонок в TR без header,
+		// оставляем пробел, но parseLine будет работать умнее.
 		return Array.from(el.children)
 			.map(child => child.textContent?.trim() || '')
 			.join(' ')
 	}
-	// Для остальных (p, li, div) берем текст как есть
 	return el.textContent || ''
 }
+
 // ================= Нумерация списка =================
 // Явная нумерация снимается всегда: "1. ", "1) ", "№2 ", "п/п 3 ", "п. 3 "
 const DEFINITE_PREFIX = /^\s*(?:(?:№\s*\d+|п\/п\s*\d+|п\.\s*\d+)\s*|\d+\.\s+|\d+\)\s*)/i
@@ -186,10 +183,37 @@ export function stripListNumbering(lines: string[]): string[] {
 }
 
 /** Парсит одну строку в { name, quantity } */
-export function parseLine(line: string, minNameLen: number): ParsedItem | null {
+export function parseLine(line: string): ParsedItem | null {
 	const text = line.trim()
-	if (text.length < minNameLen) return null
+	if (!text) return null
 
+	// 1. Если строка — это чистое число
+	if (/^[\d\s.,-]+$/.test(text)) {
+		const qty = parseQuantity(text)
+		if (qty !== null) {
+			return { name: '', quantity: qty }
+		}
+		// Если число не распарсилось, но строка была — возвращаем её как имя
+		return { name: text, quantity: undefined }
+	}
+
+	// 2. Используем extractQuantity
 	const { name, quantity } = extractQuantity(text)
-	return { name, quantity }
+
+	const hasLetters = /[a-zA-Zа-яА-ЯёЁ]/.test(text)
+
+	// Защита от "съедания" имени
+	if (!name && hasLetters) {
+		return { name: text, quantity: undefined }
+	}
+
+	const finalQty = quantity === 0 ? undefined : quantity
+	const finalName = name || text
+
+	// ИСПРАВЛЕНО: Если и имя, и количество пустые — возвращаем null
+	if (!finalName && (finalQty === undefined || finalQty === null)) {
+		return null
+	}
+
+	return { name: finalName, quantity: finalQty }
 }

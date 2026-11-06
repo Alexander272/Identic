@@ -15,7 +15,6 @@ export function extractTableData(html: string, config: ExtractConfig = {}): Extr
 	if (!html || typeof html !== 'string') return []
 
 	const minValid = config.minValidRows ?? 1
-	const minNameLen = config.minNameLength ?? 3
 
 	let doc: Document
 	try {
@@ -29,28 +28,47 @@ export function extractTableData(html: string, config: ExtractConfig = {}): Extr
 	// ===== 1. Классические <table> =====
 	const tables = Array.from(doc.querySelectorAll('table'))
 	for (const table of tables) {
-		console.log('parse Table')
-
 		const rows = Array.from(table.querySelectorAll('tr'))
 		if (rows.length < 2) continue
 
 		const header = findHeaderRow(rows, DEFAULT_NAME_PATTERN, DEFAULT_QTY_PATTERN)
-		if (!header) continue
 
-		const cells = getRowCells(header)
-		const indexes = findColumnIndexes(cells, DEFAULT_NAME_PATTERN, DEFAULT_QTY_PATTERN)
-		if (!indexes) continue
+		if (header) {
+			// --- Существующая логика для таблиц С шапкой ---
+			const cells = getRowCells(header)
+			const indexes = findColumnIndexes(cells, DEFAULT_NAME_PATTERN, DEFAULT_QTY_PATTERN)
+			if (!indexes) continue
 
-		const result = extractFromGrid(
-			rows,
-			rows.indexOf(header),
-			indexes.nameIndex,
-			indexes.qtyIndex,
-			minValid,
-			cells.length,
-		)
+			const result = extractFromGrid(rows, rows.indexOf(header), indexes.nameIndex, indexes.qtyIndex, minValid)
+			if (result.length) return result
+		} else {
+			// --- НОВАЯ ЛОГИКА: Таблица БЕЗ шапки ---
+			// Проверяем, похожа ли таблица на данные (1 или 2 колонки)
+			const sampleCells = getRowCells(rows[0])
+			if (sampleCells.length >= 1 && sampleCells.length <= 3) {
+				let guessNameIndex = 0
+				let guessQtyIndex = -1 // По умолчанию нет колонки количества
 
-		if (result.length) return result
+				if (sampleCells.length === 2) {
+					// Если ровно 2 колонки, предполагаем стандарт: [Имя, Количество]
+					guessNameIndex = 0
+					guessQtyIndex = 1
+				} else if (sampleCells.length === 1) {
+					// Одна колонка: это всегда Имя (или значение). Не режем цифры!
+					guessNameIndex = 0
+					guessQtyIndex = -1
+				}
+
+				const result = extractFromGrid(
+					rows,
+					-1, // Начинаем со строки 0
+					guessNameIndex,
+					guessQtyIndex,
+					minValid,
+				)
+				if (result.length) return result
+			}
+		}
 	}
 
 	// ===== 2. CSS-Grid / Div-таблицы =====
@@ -83,7 +101,6 @@ export function extractTableData(html: string, config: ExtractConfig = {}): Extr
 					indexes.nameIndex,
 					indexes.qtyIndex,
 					minValid,
-					cells.length,
 				)
 				if (result.length) return result
 			}
@@ -94,13 +111,22 @@ export function extractTableData(html: string, config: ExtractConfig = {}): Extr
 	// Если таблица/грид не распознаны — пробуем разобрать плоский текст
 	const lines = stripListNumbering(extractRawLines(doc))
 	const parsed: ParsedItem[] = []
-	console.log('parse text')
 
-	// Парсим каждую строку
 	for (const line of lines) {
-		const item = parseLine(line, minNameLen)
-		if (item) parsed.push(item)
+		const item = parseLine(line)
+		if (item) {
+			parsed.push(item)
+		}
 	}
 
-	return parsed.length >= minValid ? parsed : []
+	// ИСПРАВЛЕНО: Возвращаем массив, даже если он содержит строки с undefined quantity.
+	// Это критически важно, чтобы handleGlobalPaste сгенерировал правильное количество \n
+	// и грид не сдвинул вставку вверх.
+	const filteredParsed = parsed.filter(item => {
+		const hasName = item.name && item.name.trim().length > 0
+		const hasQty = item.quantity !== undefined && item.quantity !== null && item.quantity !== 0
+		return hasName || hasQty
+	})
+
+	return filteredParsed.length >= minValid ? filteredParsed : []
 }

@@ -11,7 +11,7 @@ export type OutputFormat = 'object' | 'string'
 /** Элемент результата в объектном формате */
 export interface ParsedItem {
 	name: string
-	quantity: number
+	quantity?: number | null
 }
 
 export type ExtractedData = ParsedItem[]

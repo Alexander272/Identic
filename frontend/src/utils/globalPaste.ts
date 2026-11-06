@@ -24,7 +24,21 @@ export const handleGlobalPaste = (e: ClipboardEvent) => {
 		e.stopImmediatePropagation()
 		e.preventDefault()
 
-		const lines = table.map(item => `${item.name}\t${item.quantity}`)
+		const lines = table.map(item => {
+			const safeName = item.name || ''
+			// Проверяем, есть ли реальное количество (не null, не undefined, не 0)
+			const hasQty = item.quantity !== undefined && item.quantity !== null && item.quantity !== 0
+
+			if (hasQty) {
+				// Если есть и имя, и количество -> 2 колонки
+				return `${safeName}\t${item.quantity}`
+			}
+
+			// ВАЖНО: Если количества нет, возвращаем ТОЛЬКО имя (без \t).
+			// Это заставит грид вставить данные только в активную колонку ("Наименование")
+			// и оставить колонку "Количество" нетронутой!
+			return safeName
+		})
 
 		const cleanedText = lines.join('\n')
 
