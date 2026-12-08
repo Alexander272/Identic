@@ -2,6 +2,7 @@ export interface IFetchError {
 	data: {
 		message: string
 		code: string
+		id?: string
 		fields?: IFieldError[]
 	}
 	status: number

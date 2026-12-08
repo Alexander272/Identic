@@ -229,12 +229,16 @@ const Grid = () => {
 		} catch (error) {
 			const fetchError = error as IFetchError
 			if (fetchError.status === 409) {
-				const payload = fetchError.data as unknown as { id: string; message: string }
-				const url = new URL(`/orders/${payload.id}`, window.location.origin)
-				toast.warn(
-					<OrderErrorToast errMessage={payload.message} message='Перейти к нему' orderUrl={url.toString()} />,
-					{ autoClose: false },
-				)
+				const payload = fetchError.data
+				if (payload.id) {
+					const url = new URL(`/orders/${payload.id}`, window.location.origin)
+					toast.warn(
+						<OrderErrorToast errMessage={payload.message} message='Перейти к нему' orderUrl={url.toString()} />,
+						{ autoClose: false },
+					)
+				} else {
+					toast.error(payload.message, { autoClose: false })
+				}
 			} else {
 				toast.error(fetchError.data.message, { autoClose: false })
 			}

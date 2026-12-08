@@ -1,6 +1,7 @@
 package orders
 
 import (
+	"errors"
 	"fmt"
 	"net/http"
 	"strconv"
@@ -264,6 +265,11 @@ func (h *Handler) create(c *gin.Context) {
 
 	_, err := h.service.Create(c, dto)
 	if err != nil {
+		if errors.Is(err, models.ErrOrderAlreadyExists) {
+			// Конфликт: возвращаем id существующего заказа, чтобы фронтенд мог построить ссылку на него
+			c.JSON(http.StatusConflict, &response.IdResponse{Id: dto.Id, Message: "Заказ уже существует"})
+			return
+		}
 		response.SendError(c, err, dto)
 		return
 	}
