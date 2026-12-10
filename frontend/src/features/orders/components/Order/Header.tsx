@@ -27,9 +27,9 @@ export const Header: FC<Props> = ({ order }) => {
 			spacing={{ xs: 1, md: 3 }}
 			sx={{ mx: 4, mt: 2 }}
 		>
-			<Box sx={{ flex: 1.6 }}>
+			<Box sx={{ flex: 1.6, minWidth: 0 }}>
 				<Stack spacing={1} direction={'row'} justifyContent={'space-around'}>
-					<Box>
+					<Box sx={{ minWidth: 0 }}>
 						<Typography
 							variant='caption'
 							color='text.secondary'
@@ -45,7 +45,7 @@ export const Header: FC<Props> = ({ order }) => {
 						</Stack>
 					</Box>
 
-					<Box>
+					<Box sx={{ minWidth: 0 }}>
 						<Typography
 							variant='caption'
 							color='text.secondary'
@@ -60,7 +60,7 @@ export const Header: FC<Props> = ({ order }) => {
 				</Stack>
 			</Box>
 
-			<Box sx={{ flex: 2.4 }}>
+			<Box sx={{ flex: 2.4, minWidth: 0 }}>
 				<Typography
 					variant='caption'
 					color='text.secondary'
@@ -92,22 +92,9 @@ export const Header: FC<Props> = ({ order }) => {
 						{order.notes || '-'}
 					</Typography>
 				</Tooltip>
-				{/* <Typography
-					sx={{
-						fontSize: '14px',
-						color: '#303030',
-						bgcolor: '#f9f9f9',
-						py: 0.5,
-						px: 1.5,
-						borderRadius: 2,
-						border: '1px solid #eee',
-					}}
-				>
-					{order.notes || '-'}
-				</Typography> */}
 			</Box>
 
-			<Box sx={{ flex: 1.25 }}>
+			<Box sx={{ flex: 1.25, minWidth: 0 }}>
 				<Typography
 					variant='caption'
 					color='text.secondary'
@@ -158,7 +145,7 @@ export const Header: FC<Props> = ({ order }) => {
 				</Stack>
 			</Box>
 
-			<Box sx={{ flex: 0.5, textAlign: { md: 'right' } }}>
+			<Box sx={{ flex: 0.5, minWidth: 0, textAlign: { md: 'right' } }}>
 				<Typography
 					variant='caption'
 					color='text.secondary'
